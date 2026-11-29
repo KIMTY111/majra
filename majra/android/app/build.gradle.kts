@@ -41,8 +41,12 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // v0.1.2: R8/shrink disabled. v0.1.1 shipped with R8 on and the
+            // app died instantly on a real device; plugin keep-rules were
+            // insufficient. Size cost is acceptable until rules are proven
+            // on hardware. TODO: re-enable with tested keep rules.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (keyPropsFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }

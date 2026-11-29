@@ -126,23 +126,26 @@ class _ClipPageState extends State<ClipPage> {
   @override
   void initState() {
     super.initState();
-    if (item.clipFile != null) {
-      _c = VideoPlayerController.file(io.File(item.clipFile!))
-        ..setLooping(true)
-        ..initialize().then((_) {
+    try {
+      if (item.clipFile != null) {
+        _c = VideoPlayerController.file(io.File(item.clipFile!));
+      } else if (item.clipAsset != null) {
+        _c = VideoPlayerController.asset(item.clipAsset!);
+      }
+      final c = _c;
+      if (c != null) {
+        c.setLooping(true).catchError((_) {});
+        c.initialize().then((_) {
           if (!mounted) return;
           setState(() => _ready = true);
-          if (widget.active) _c?.play();
+          if (widget.active) {
+            _c?.play().catchError((_) {});
+          }
+        }).catchError((_) {
+          // Codec/init failure: the poster stays, the app stays alive.
         });
-    } else if (item.clipAsset != null) {
-      _c = VideoPlayerController.asset(item.clipAsset!)
-        ..setLooping(true)
-        ..initialize().then((_) {
-          if (!mounted) return;
-          setState(() => _ready = true);
-          if (widget.active) _c?.play();
-        });
-    }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -150,10 +153,10 @@ class _ClipPageState extends State<ClipPage> {
     super.didUpdateWidget(old);
     if (_c == null || !_ready) return;
     if (widget.active && !_c!.value.isPlaying) {
-      _c!.play();
+      _c!.play().catchError((_) {});
       _armComplete();
     } else if (!widget.active && _c!.value.isPlaying) {
-      _c!.pause();
+      _c!.pause().catchError((_) {});
       _completeTimer?.cancel();
     }
   }
@@ -190,7 +193,7 @@ class _ClipPageState extends State<ClipPage> {
     return GestureDetector(
       onTap: () {
         if (_c == null || !_ready) return;
-        _c!.value.isPlaying ? _c!.pause() : _c!.play();
+        (_c!.value.isPlaying ? _c!.pause() : _c!.play()).catchError((_) {});
         setState(() {});
       },
       onDoubleTap: _doubleTapLike,

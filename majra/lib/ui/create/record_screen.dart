@@ -165,10 +165,10 @@ class _ClipPublishScreenState extends State<ClipPublishScreen> {
   void initState() {
     super.initState();
     _v = VideoPlayerController.file(File(widget.videoPath))
-      ..setLooping(true)
+      ..setLooping(true).catchError((_) {})
       ..initialize().then((_) {
-        if (mounted) { setState(() {}); _v?.play(); }
-      });
+        if (mounted) { setState(() {}); _v?.play().catchError((_) {}); }
+      }).catchError((_) {});
   }
 
   @override

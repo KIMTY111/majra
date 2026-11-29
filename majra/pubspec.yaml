@@ -1,7 +1,7 @@
 name: majra
 description: "مجرى — شبكة اجتماعية وفيديوهات قصيرة، محتوى ندّ لند"
 publish_to: "none"
-version: 0.1.0+1
+version: 0.1.2+2
 
 environment:
   sdk: ^3.14.0

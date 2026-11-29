@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/store.dart';
@@ -10,11 +12,21 @@ import 'ui/create.dart';
 import 'ui/inbox.dart';
 import 'ui/profile/profile.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final store = Store();
-  await store.init();
-  runApp(MajraApp(store: store));
+void main() {
+  runZonedGuarded(() {
+    WidgetsFlutterBinding.ensureInitialized();
+    // Never let a framework error kill the process: log and keep the UI up.
+    FlutterError.onError = (d) =>
+        FlutterError.presentError(d);
+    PlatformDispatcher.instance.onError = (e, st) => true;
+    final store = Store();
+    runApp(MajraApp(store: store));
+    // Init after first frame; init() itself is section-guarded and always
+    // flips store.ready so the shell replaces the splash no matter what.
+    store.init();
+  }, (e, st) {
+    // Last-resort swallow: a dead process helps no one.
+  });
 }
 
 class MajraApp extends StatelessWidget {
@@ -66,6 +78,14 @@ class _ShellState extends State<Shell> {
   @override
   Widget build(BuildContext context) {
     final s = widget.store;
+    return AnimatedBuilder(
+      animation: s,
+      builder: (context, _) =>
+          s.ready ? _shell(s) : const _Splash(),
+    );
+  }
+
+  Widget _shell(Store s) {
     final pages = [
       ClipFeed(store: s),
       TimelineScreen(store: s),
@@ -90,6 +110,28 @@ class _ShellState extends State<Shell> {
           NavigationDestination(icon: Icon(Icons.person_outline),
             selectedIcon: Icon(Icons.person), label: 'حسابي'),
         ],
+      ),
+    );
+  }
+}
+
+
+class _Splash extends StatelessWidget {
+  const _Splash();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: Mj.bg,
+        body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('مجرى', style: TextStyle(
+            fontFamily: Mj.display, fontSize: 44, color: Mj.ink)),
+          SizedBox(height: 18),
+          SizedBox(width: 26, height: 26,
+            child: CircularProgressIndicator(strokeWidth: 2.4, color: Mj.amber)),
+        ])),
       ),
     );
   }

@@ -15,7 +15,9 @@ class Store extends ChangeNotifier {
   final items = <ContentItem>[];
   final ranker = MergeRank();
 
-  late Author me;
+  Author me = Author(id: 'me', handle: '@ana', name: 'أنا',
+    bio: 'لسه بكتشف مجرى', hue: 7);
+  bool ready = false;
   Identity? identity;
   Gossip? gossip;
   int _mySeq = 0;
@@ -30,33 +32,39 @@ class Store extends ChangeNotifier {
 
   SharedPreferences? _prefs;
 
+  /// Crash-proof init: every section is independently guarded, and [ready]
+  /// flips true at the end no matter what, so the UI always opens.
   Future<void> init() async {
-    _prefs = await SharedPreferences.getInstance();
-    me = Author(
-      id: 'me', handle: '@ana', name: 'أنا',
-      bio: 'لسه بكتشف مجرى', hue: 7,
-    );
     authors[me.id] = me;
-    seedInto(authors, items);
-    final savedRanker = _prefs?.getString('ranker');
-    if (savedRanker != null) ranker.decode(savedRanker);
-    liked.addAll(_prefs?.getStringList('liked') ?? []);
-    saved.addAll(_prefs?.getStringList('saved') ?? []);
-    reposted.addAll(_prefs?.getStringList('reposted') ?? []);
-    for (final id in _prefs?.getStringList('follows') ?? []) {
-      authors[id]?.followedByMe = true;
-    }
-    final myName = _prefs?.getString('me.name');
-    if (myName != null) {
-      me = Author(id: 'me', handle: _prefs?.getString('me.handle') ?? '@ana',
-          name: myName, bio: _prefs?.getString('me.bio') ?? me.bio, hue: 7);
-      authors['me'] = me;
-    }
-    _loadMessages();
-    await _initP2P();
-    ranker.newSession();
-    refillClipFeed();
-    refillPostFeed();
+    try { seedInto(authors, items); } catch (_) {}
+    try {
+      _prefs = await SharedPreferences.getInstance();
+    } catch (_) {}
+    try {
+      final savedRanker = _prefs?.getString('ranker');
+      if (savedRanker != null) ranker.decode(savedRanker);
+      liked.addAll(_prefs?.getStringList('liked') ?? []);
+      saved.addAll(_prefs?.getStringList('saved') ?? []);
+      reposted.addAll(_prefs?.getStringList('reposted') ?? []);
+      for (final id in _prefs?.getStringList('follows') ?? []) {
+        authors[id]?.followedByMe = true;
+      }
+      final myName = _prefs?.getString('me.name');
+      if (myName != null) {
+        me = Author(id: 'me', handle: _prefs?.getString('me.handle') ?? '@ana',
+            name: myName, bio: _prefs?.getString('me.bio') ?? me.bio, hue: 7);
+        authors['me'] = me;
+      }
+      _loadMessages();
+    } catch (_) {}
+    try { await _initP2P(); } catch (_) {}
+    try {
+      ranker.newSession();
+      refillClipFeed();
+      refillPostFeed();
+    } catch (_) {}
+    ready = true;
+    notifyListeners();
   }
 
   bool followed(String authorId) => authors[authorId]?.followedByMe ?? false;
@@ -249,6 +257,9 @@ class Store extends ChangeNotifier {
       g.onDm = _onRemoteDm;
       g.onDmAck = _onDmAck;
       g.onAttest = _onAttest;
+      g.blobBytesFor = _blobBytesFor;
+      g.onBlob = _onRemoteBlob;
+      g.hasBlob = (id) => items.any((i) => i.id == id && i.clipFile != null);
       g.addListener(notifyListeners);
       await g.start();
     } catch (_) {}
@@ -280,12 +291,12 @@ class Store extends ChangeNotifier {
     try {
       final f = File(c.clipFile!);
       final bytes = await f.readAsBytes();
-      // inline small clips; large ones stay on this device until chunked
-      // transfer lands (honest limitation of M3)
       if (bytes.length < 6 * 1024 * 1024) {
         body['b64'] = base64Encode(bytes);
       } else {
-        body['unavailable'] = true;
+        // large clip: advertise blob metadata; peers pull it in chunks
+        body['blob'] = {'size': bytes.length,
+          'sha256': Identity.contentId(bytes)};
       }
     } catch (_) {
       body['unavailable'] = true;
@@ -330,6 +341,42 @@ class Store extends ChangeNotifier {
         } catch (_) {}
         break;
     }
+  }
+
+  /// Serve a clip blob we host (chunked transfer for clips >= 6MB).
+  Future<List<int>?> _blobBytesFor(String id) async {
+    try {
+      for (final i in items) {
+        if (i.id == id && i.clipFile != null) {
+          return await File(i.clipFile!).readAsBytes();
+        }
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// A verified blob arrived from a peer: persist and surface the clip.
+  Future<void> _onRemoteBlob(String id, List<int> bytes) async {
+    final rec = gossip?.records[id];
+    if (rec == null || rec.kind != 'clip') return;
+    if (items.any((i) => i.id == id)) return;
+    try {
+      final dir = await getApplicationDocumentsDirectory();
+      final path = '${dir.path}/$id.mp4';
+      await File(path).writeAsBytes(bytes, flush: true);
+      final a = authorForPub(rec.authorPub);
+      items.add(ContentItem(
+        id: id, authorId: a.id, type: ContentType.clip,
+        text: (rec.body['caption'] as String?) ?? '',
+        clipFile: path,
+        topic: (rec.body['topic'] as num?)?.toInt() ?? 0,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(rec.ts),
+        quality: 0.5,
+      ));
+      notifyListeners();
+    } catch (_) {}
   }
 
   List<Map<String, dynamic>> _pendingDmsFor(String peerPub) {
