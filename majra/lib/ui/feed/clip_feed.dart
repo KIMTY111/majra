@@ -7,7 +7,9 @@ import '../../models.dart';
 import '../../theme.dart';
 import '../common/widgets.dart';
 import '../profile/profile.dart';
+import 'calm_card.dart';
 import 'comments_sheet.dart';
+import '../common/transitions.dart';
 
 /// TikTok-style full-screen vertical clip feed. Every swipe, dwell, like and
 /// skip feeds the hidden on-device ranker.
@@ -37,7 +39,9 @@ class _ClipFeedState extends State<ClipFeed> {
     final start = _watchStart.remove(oldIndex);
     if (start == null || oldIndex >= s.clipFeed.length) return;
     final ms = DateTime.now().difference(start).inMilliseconds + (_watchedMs[oldIndex] ?? 0);
-    final item = s.clipFeed[oldIndex];
+    final ci = _clipIndexFor(oldIndex);
+    if (ci < 0 || ci >= s.clipFeed.length) return;
+    final item = s.clipFeed[ci];
     if (ms < 600) {
       s.signal(item, 'skip'); // fast swipe-through
     } else {
@@ -52,6 +56,12 @@ class _ClipFeedState extends State<ClipFeed> {
     if (i >= s.clipFeed.length - 3) s.refillClipFeed();
   }
 
+  int _clipIndexFor(int displayIx) {
+    // Map display index to clipFeed index, skipping the calm card slot.
+    final calmIx = s.clipFeed.indexWhere((c) => c.damped);
+    return (calmIx >= 0 && displayIx > calmIx) ? displayIx - 1 : displayIx;
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -61,18 +71,29 @@ class _ClipFeedState extends State<ClipFeed> {
           return const Center(child: Text('مفيش مقاطع دلوقتي',
             style: TextStyle(color: Mj.sub, fontFamily: Mj.body)));
         }
+        // Display list: clips plus one calm card inserted before the first
+        // ranker-damped item (session damping made visible, gently).
+        final pages = <Object?>[...s.clipFeed];
+        final calmIx = s.clipFeed.indexWhere((c) => c.damped);
+        if (calmIx >= 0) pages.insert(calmIx, null);
         return PageView.builder(
           controller: _page,
           scrollDirection: Axis.vertical,
-          itemCount: s.clipFeed.length,
+          itemCount: pages.length,
           onPageChanged: _onPage,
-          itemBuilder: (context, i) => ClipPage(
-            key: ValueKey(s.clipFeed[i].id),
-            item: s.clipFeed[i],
-            author: s.authors[s.clipFeed[i].authorId]!,
-            store: s,
-            active: i == _index,
-          ),
+          itemBuilder: (context, i) {
+            final p = pages[i];
+            if (p == null) return const CalmCard(key: ValueKey('calm'));
+            final item = p as ContentItem;
+            return ClipPage(
+              key: ValueKey(item.id),
+              item: item,
+              author: s.authors[item.authorId]!,
+              store: s,
+              active: i == _index,
+              showProbe: i > 0 && i % 30 == 15,
+            );
+          },
         );
       },
     );
@@ -84,7 +105,8 @@ class ClipPage extends StatefulWidget {
   final Author author;
   final Store store;
   final bool active;
-  const ClipPage({super.key, required this.item, required this.author, required this.store, required this.active});
+  final bool showProbe;
+  const ClipPage({super.key, required this.item, required this.author, required this.store, required this.active, this.showProbe = false});
 
   @override
   State<ClipPage> createState() => _ClipPageState();
@@ -96,6 +118,7 @@ class _ClipPageState extends State<ClipPage> {
   bool _expanded = false;
   bool _loved = false;
   Timer? _completeTimer;
+  bool _probeAnswered = false;
 
   ContentItem get item => widget.item;
   Store get s => widget.store;
@@ -180,9 +203,13 @@ class _ClipPageState extends State<ClipPage> {
             Image.asset(item.posterAsset!, fit: BoxFit.cover,
               errorBuilder: (_, e, s2) => Container(color: Mj.card)),
           if (_ready && _c != null)
-            Center(child: AspectRatio(
-              aspectRatio: _c!.value.aspectRatio,
-              child: VideoPlayer(_c!))),
+            SizedBox.expand(child: FittedBox(
+              fit: BoxFit.cover,
+              clipBehavior: Clip.hardEdge,
+              child: SizedBox(
+                width: _c!.value.size.width,
+                height: _c!.value.size.height,
+                child: VideoPlayer(_c!)))),
           if (!_ready)
             const Center(child: SizedBox(width: 34, height: 34,
               child: CircularProgressIndicator(strokeWidth: 2.4, color: Mj.amber))),
@@ -198,6 +225,11 @@ class _ClipPageState extends State<ClipPage> {
               colors: [Colors.black87, Colors.transparent])))),
           if (_loved)
             const Center(child: Icon(Icons.favorite, color: Mj.rose, size: 96)),
+          if (widget.showProbe && !_probeAnswered && widget.active)
+            Center(child: ProbeCard(item: item, onAnswer: (worth) {
+              s.probe(item, worth);
+              setState(() => _probeAnswered = true);
+            })),
           // action rail (end side = left in RTL)
           Positioned(
             bottom: 90, right: 0, left: 0,
@@ -208,8 +240,7 @@ class _ClipPageState extends State<ClipPage> {
                   InkWell(
                     onTap: () {
                       s.signal(item, 'profile');
-                      Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => ProfileScreen(store: s, author: widget.author)));
+                      Navigator.push(context, mjRoute(ProfileScreen(store: s, author: widget.author)));
                     },
                     child: Row(children: [
                       Avatar(widget.author, radius: 21),
@@ -319,6 +350,63 @@ class _FollowChip extends StatelessWidget {
         child: const Text('تابِع', style: TextStyle(
           fontFamily: Mj.display, fontWeight: FontWeight.w700,
           color: Color(0xFF1A1206), fontSize: 13)),
+      ),
+    );
+  }
+}
+
+
+/// One-tap satisfaction probe the ranker asks occasionally (every ~30th clip).
+/// Answers feed the hidden satisfaction model directly.
+class ProbeCard extends StatelessWidget {
+  final ContentItem item;
+  final ValueChanged<bool> onAnswer;
+  const ProbeCard({super.key, required this.item, required this.onAnswer});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 40),
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+      decoration: BoxDecoration(
+        color: Mj.card.withValues(alpha: 0.96),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Mj.line),
+      ),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('المقطع ده يستاهل وقتك؟',
+          style: TextStyle(fontFamily: Mj.display, fontSize: 18, color: Mj.ink)),
+        const SizedBox(height: 14),
+        Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+          _ProbeBtn(icon: Icons.thumb_up_alt_rounded, label: 'أيوه',
+            color: Mj.teal, onTap: () => onAnswer(true)),
+          _ProbeBtn(icon: Icons.thumb_down_alt_rounded, label: 'لأ',
+            color: Mj.rose, onTap: () => onAnswer(false)),
+        ]),
+      ]),
+    );
+  }
+}
+
+class _ProbeBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _ProbeBtn({required this.icon, required this.label, required this.color, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        child: Column(children: [
+          Icon(icon, color: color, size: 30),
+          const SizedBox(height: 4),
+          Text(label, style: TextStyle(fontFamily: Mj.body, fontSize: 13, color: color)),
+        ]),
       ),
     );
   }

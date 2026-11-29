@@ -5,6 +5,7 @@ import '../../theme.dart';
 import '../common/widgets.dart';
 import '../profile/profile.dart';
 import '../feed/comments_sheet.dart';
+import '../common/transitions.dart';
 
 /// X-style text timeline with a For You / Following split. For You runs
 /// through the hidden ranker; Following is pure reverse-chronological.
@@ -105,15 +106,13 @@ class PostCard extends StatelessWidget {
     return InkWell(
       onTap: () {
         store.signal(item, 'dwell');
-        Navigator.push(context, MaterialPageRoute(
-          builder: (_) => PostThreadScreen(store: store, item: item)));
+        Navigator.push(context, mjRoute(PostThreadScreen(store: store, item: item)));
       },
       child: Padding(
         padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           InkWell(
-            onTap: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => ProfileScreen(store: store, author: a))),
+            onTap: () => Navigator.push(context, mjRoute(ProfileScreen(store: store, author: a))),
             child: Avatar(a, radius: 22)),
           const SizedBox(width: 10),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

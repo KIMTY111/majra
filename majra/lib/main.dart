@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'data/store.dart';
+import 'models.dart';
 import 'theme.dart';
+import 'ui/feed/calm_card.dart';
 import 'ui/feed/clip_feed.dart';
 import 'ui/timeline/timeline.dart';
 import 'ui/create.dart';
@@ -32,7 +34,15 @@ class MajraApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
-      home: Shell(store: store),
+      home: Uri.base.queryParameters['calm'] == '1'
+          ? const Scaffold(body: SafeArea(child: CalmCard()))
+          : Uri.base.queryParameters['probe'] == '1'
+              ? Scaffold(backgroundColor: Colors.black,
+                  body: Center(child: ProbeCard(
+                    item: ContentItem(id: 'p', authorId: 'a', type: ContentType.clip,
+                      text: '', topic: 0, createdAt: DateTime.now()),
+                    onAnswer: (_) {})))
+              : Shell(store: store),
     );
   }
 }

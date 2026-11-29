@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import '../data/store.dart';
 import '../theme.dart';
 import 'create/record_screen.dart';
+import 'common/transitions.dart';
 
 /// Create hub: text post composer + clip capture (camera or gallery).
 class CreateScreen extends StatefulWidget {
@@ -29,8 +30,7 @@ class _CreateScreenState extends State<CreateScreen> {
             Expanded(child: _BigAction(
               icon: Icons.videocam_outlined, label: 'صوّر مقطع',
               color: Mj.rose,
-              onTap: () => Navigator.push(context, MaterialPageRoute(
-                builder: (_) => RecordScreen(store: widget.store))))),
+              onTap: () => Navigator.push(context, mjRoute(RecordScreen(store: widget.store))))),
             const SizedBox(width: 12),
             Expanded(child: _BigAction(
               icon: Icons.video_library_outlined, label: 'ارفع من المعرض',
@@ -86,8 +86,7 @@ class _CreateScreenState extends State<CreateScreen> {
     final picker = ImagePicker();
     final file = await picker.pickVideo(source: ImageSource.gallery);
     if (file == null || !mounted) return;
-    Navigator.push(context, MaterialPageRoute(
-      builder: (_) => ClipPublishScreen(store: widget.store, videoPath: file.path)));
+    Navigator.push(context, mjRoute(ClipPublishScreen(store: widget.store, videoPath: file.path)));
   }
 }
 

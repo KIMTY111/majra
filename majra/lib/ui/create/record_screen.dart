@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 import '../../data/store.dart';
 import '../../models.dart';
 import '../../theme.dart';
+import '../common/transitions.dart';
 
 /// Record a clip with the device camera, then caption + publish locally.
 class RecordScreen extends StatefulWidget {
@@ -62,8 +63,7 @@ class _RecordScreenState extends State<RecordScreen> {
       final file = await c.stopVideoRecording();
       setState(() => _recording = false);
       if (!mounted) return;
-      Navigator.pushReplacement(context, MaterialPageRoute(
-        builder: (_) => ClipPublishScreen(store: widget.store, videoPath: file.path),
+      Navigator.pushReplacement(context, mjRoute(ClipPublishScreen(store: widget.store, videoPath: file.path),
       ));
     } else {
       await c.startVideoRecording();

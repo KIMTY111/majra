@@ -3,6 +3,7 @@ import '../data/store.dart';
 import '../models.dart';
 import '../theme.dart';
 import 'common/widgets.dart';
+import 'common/transitions.dart';
 
 /// Direct messages. Stored locally now; delivery over the P2P transport
 /// flips the pending tick when M3 lands.
@@ -58,8 +59,7 @@ class InboxScreen extends StatelessWidget {
                         style: const TextStyle(fontFamily: Mj.body, color: Mj.sub, fontSize: 13)),
                       trailing: Text(store.fmtTime(last.createdAt),
                         style: const TextStyle(fontFamily: Mj.body, color: Mj.faint, fontSize: 11.5)),
-                      onTap: () => Navigator.push(context, MaterialPageRoute(
-                        builder: (_) => ChatScreen(store: store, peer: a))),
+                      onTap: () => Navigator.push(context, mjRoute(ChatScreen(store: store, peer: a))),
                     );
                   }),
           floatingActionButton: FloatingActionButton(
@@ -90,8 +90,7 @@ class InboxScreen extends StatelessWidget {
                 fontFamily: Mj.body, color: Mj.faint, fontSize: 12)),
               onTap: () {
                 Navigator.pop(ctx);
-                Navigator.push(context, MaterialPageRoute(
-                  builder: (_) => ChatScreen(store: store, peer: a)));
+                Navigator.push(context, mjRoute(ChatScreen(store: store, peer: a)));
               },
             ),
         ],

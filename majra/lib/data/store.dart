@@ -115,6 +115,11 @@ class Store extends ChangeNotifier {
     _persist(); notifyListeners();
   }
 
+  void probe(ContentItem i, bool worthIt) {
+    ranker.satisfactionProbe(i, worthIt);
+    _persist();
+  }
+
   void repost(ContentItem i) {
     if (reposted.add(i.id)) { i.reposts++; ranker.learn(i, 'share'); }
     _persist(); notifyListeners();
@@ -152,10 +157,6 @@ class Store extends ChangeNotifier {
     _persist();
   }
 
-  void probe(ContentItem i, bool worthIt) {
-    ranker.satisfactionProbe(i, worthIt);
-    _persist();
-  }
 
   final conversations = <String, Conversation>{};
 
