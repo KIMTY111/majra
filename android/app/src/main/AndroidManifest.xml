@@ -8,9 +8,19 @@
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
     <application
-        android:label="مجرى"
+        android:label="${appLabel}"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:usesCleartextTraffic="true">
+        <!-- DIAG: disable Impeller/Vulkan. Honor (MagicOS) devices with Mali
+             GPUs have known instant-crash bugs with Impeller on Vulkan;
+             forcing Skia/GL removes that whole class. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableVulkan"
+            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

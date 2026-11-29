@@ -12,21 +12,67 @@ import 'ui/create.dart';
 import 'ui/inbox.dart';
 import 'ui/profile/profile.dart';
 
+bool _fallbackShown = false;
+
 void main() {
   runZonedGuarded(() {
     WidgetsFlutterBinding.ensureInitialized();
-    // Never let a framework error kill the process: log and keep the UI up.
-    FlutterError.onError = (d) =>
-        FlutterError.presentError(d);
-    PlatformDispatcher.instance.onError = (e, st) => true;
+    // DIAG BUILD: surface errors on screen instead of dying silently.
+    ErrorWidget.builder = (d) => _CrashView(error: '${d.exception}');
+    PlatformDispatcher.instance.onError = (e, st) {
+      _showFallback('$e');
+      return true;
+    };
+    FlutterError.onError = (d) {
+      FlutterError.presentError(d);
+      _showFallback('${d.exception}');
+    };
     final store = Store();
     runApp(MajraApp(store: store));
-    // Init after first frame; init() itself is section-guarded and always
-    // flips store.ready so the shell replaces the splash no matter what.
     store.init();
   }, (e, st) {
-    // Last-resort swallow: a dead process helps no one.
+    _showFallback('$e');
   });
+}
+
+void _showFallback(String error) {
+  if (_fallbackShown) return;
+  _fallbackShown = true;
+  try {
+    runApp(MaterialApp(debugShowCheckedModeBanner: false,
+      home: _CrashView(error: error)));
+  } catch (_) {}
+}
+
+class _CrashView extends StatelessWidget {
+  final String error;
+  const _CrashView({required this.error});
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF2B0F14),
+        body: SafeArea(child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('مجرى وقع — ابعت سكرينشوت دي',
+              style: TextStyle(color: Colors.white, fontSize: 22,
+                fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            const Text('MAJRA DIAG E — error on screen:',
+              style: TextStyle(color: Colors.white70, fontSize: 13)),
+            const SizedBox(height: 16),
+            Expanded(child: SingleChildScrollView(
+              child: Text(error, style: const TextStyle(
+                color: Color(0xFFFFB4BE), fontSize: 14,
+                fontFamily: 'monospace')))),
+          ]),
+        )),
+      ),
+    );
+  }
 }
 
 class MajraApp extends StatelessWidget {

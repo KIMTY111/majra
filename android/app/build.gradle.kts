@@ -28,6 +28,37 @@ android {
         versionName = flutter.versionName
     }
 
+    // Diagnostic variants (v0.1.3): side-by-side installs to bisect the
+    // Honor instant-crash. Each is a different Dart entrypoint selected by
+    // the workflow's -t flag; each has its own applicationId suffix.
+    flavorDimensions += "diag"
+    productFlavors {
+        create("a") {
+            dimension = "diag"
+            applicationIdSuffix = ".diaga"
+            manifestPlaceholders["appLabel"] = "مجرى A"
+        }
+        create("b") {
+            dimension = "diag"
+            applicationIdSuffix = ".diagb"
+            manifestPlaceholders["appLabel"] = "مجرى B"
+        }
+        create("c") {
+            dimension = "diag"
+            applicationIdSuffix = ".diagc"
+            manifestPlaceholders["appLabel"] = "مجرى C"
+        }
+        create("d") {
+            dimension = "diag"
+            applicationIdSuffix = ".diagd"
+            manifestPlaceholders["appLabel"] = "مجرى D"
+        }
+        create("e") {
+            dimension = "diag"
+            manifestPlaceholders["appLabel"] = "مجرى"
+        }
+    }
+
     signingConfigs {
         create("release") {
             if (keyPropsFile.exists()) {

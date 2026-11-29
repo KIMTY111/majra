@@ -1,38 +1,107 @@
-name: Build APK
+name: Build Majra APKs
+
 on:
   push:
     tags: ['v*']
   workflow_dispatch:
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: majra
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { flavor: a, target: lib/diag/main_a.dart, label: 'diag-A-bare' }
+          - { flavor: b, target: lib/diag/main_b.dart, label: 'diag-B-video' }
+          - { flavor: c, target: lib/diag/main_c.dart, label: 'diag-C-camera' }
+          - { flavor: d, target: lib/diag/main_d.dart, label: 'diag-D-crypto-sockets' }
+          - { flavor: e, target: lib/main.dart, label: 'full-app' }
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - run: flutter --version
-      - run: flutter pub get
-      - run: flutter build apk --release --split-per-abi
-      - name: Checksums
+          cache: true
+
+      - name: Pub get
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Prepare signing
+        shell: bash
         run: |
+          set -e
+          if [ -n "${{ secrets.MAJRA_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.MAJRA_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/majra-release.jks"
+            cat > android/key.properties <<PROPS
+          storePassword=${{ secrets.MAJRA_STORE_PASSWORD }}
+          keyPassword=${{ secrets.MAJRA_KEY_PASSWORD }}
+          keyAlias=majra
+          storeFile=$RUNNER_TEMP/majra-release.jks
+          PROPS
+          else
+            PW=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')
+            keytool -genkeypair -keystore "$RUNNER_TEMP/majra-release.jks" -alias majra \
+              -keyalg RSA -keysize 2048 -validity 10950 -storepass "$PW" -keypass "$PW" \
+              -dname "CN=Majra CI, OU=App, O=Majra, C=EG" -storetype PKCS12
+            cat > android/key.properties <<PROPS
+          storePassword=$PW
+          keyPassword=$PW
+          keyAlias=majra
+          storeFile=$RUNNER_TEMP/majra-release.jks
+          PROPS
+          fi
+
+      - name: Build release APK (arm64)
+        run: >-
+          flutter build apk --release
+          --flavor ${{ matrix.flavor }}
+          -t ${{ matrix.target }}
+          --target-platform android-arm64
+
+      - name: Rename and checksum
+        run: |
+          set -e
           cd build/app/outputs/flutter-apk
-          sha256sum *.apk | tee SHA256SUMS.txt
-          ls -l *.apk
-      - name: Pre-release
-        if: startsWith(github.ref, 'refs/tags/')
+          mv app-${{ matrix.flavor }}-release.apk \
+             majra-${{ matrix.label }}-arm64-release.apk
+          sha256sum majra-*.apk | tee majra-${{ matrix.label }}-sha256.txt
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: majra-${{ matrix.label }}
+          path: |
+            build/app/outputs/flutter-apk/majra-${{ matrix.label }}-arm64-release.apk
+            build/app/outputs/flutter-apk/majra-${{ matrix.label }}-sha256.txt
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Download all APK artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: majra-*
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub pre-release
         uses: softprops/action-gh-release@v2
         with:
           prerelease: true
-          files: |
-            majra/build/app/outputs/flutter-apk/*.apk
-            majra/build/app/outputs/flutter-apk/SHA256SUMS.txt
+          files: dist/*
+          generate_release_notes: true
