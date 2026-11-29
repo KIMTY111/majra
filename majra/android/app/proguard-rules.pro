@@ -1,0 +1,5 @@
+-keep class io.flutter.** { *; }
+-keep class io.flutter.plugins.** { *; }
+-keep class dev.majra.** { *; }
+-keepclasseswithmembernames class * { native <methods>; }
+-dontwarn io.flutter.**
