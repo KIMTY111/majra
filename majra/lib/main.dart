@@ -46,7 +46,12 @@ class Shell extends StatefulWidget {
 }
 
 class _ShellState extends State<Shell> {
-  int _tab = 0;
+  int _tab = _initialTab();
+
+  static int _initialTab() {
+    final t = Uri.base.queryParameters['tab'];
+    return int.tryParse(t ?? '') ?? 0;
+  }
 
   @override
   Widget build(BuildContext context) {
